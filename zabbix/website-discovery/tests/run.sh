@@ -116,6 +116,7 @@ elif command -v python >/dev/null 2>&1 && python -c 'import sys; assert sys.vers
 fi
 if [[ -n $PYTHON_BIN ]]; then
   if "$PYTHON_BIN" "$TEST_ROOT/validate_template.py"; then pass 'Zabbix template structure and references'; else fail 'Zabbix template structure and references'; fi
+  if "$PYTHON_BIN" -m unittest discover -s "$TEST_ROOT" -p 'test_*.py'; then pass 'Zabbix API request regression tests'; else fail 'Zabbix API request regression tests'; fi
 else
   fail 'Python 3 is required for template validation'
 fi
