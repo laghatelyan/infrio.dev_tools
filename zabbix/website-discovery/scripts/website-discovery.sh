@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 export LC_ALL=C
 
-declare -A SEEN=() NGINX_HOSTS=()
+declare -A SEEN=() NGINX_HOSTS=() NGINX_BINDS=()
 rows=()
 
 json_escape() {
@@ -86,6 +86,7 @@ if [[ -n $NGINX ]]; then
     if valid_host "$h"; then
       host_key=${h,,}
       NGINX_HOSTS[$host_key]=1
+      if [[ -n $ip ]]; then NGINX_BINDS[$ip]=1; fi
     fi
     add "$h" "$ip" "$p" "$proto"
   done
@@ -121,6 +122,7 @@ if [[ -n $APACHE ]]; then
     if ! valid_host "$h"; then continue; fi
     host_key=${h,,}
     if [[ ${NGINX_HOSTS[$host_key]+yes} ]]; then continue; fi
+    if [[ ${NGINX_BINDS[$host_key]+yes} ]]; then continue; fi
     add "$h" "" "$p" "$proto"
   done < <(
     apache_dump | awk '
