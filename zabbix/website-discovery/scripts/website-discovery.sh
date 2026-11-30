@@ -17,6 +17,7 @@ valid_host() {
   [[ $h =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || return 1
   [[ $h != *..* ]] || return 1
   [[ $h != localhost ]] || return 1
+  [[ $h != *.local ]] || return 1
   return 0
 }
 
@@ -34,8 +35,13 @@ add() {
 
 # Nginx: parse the active configuration; HestiaCP may use its own binary outside PATH.
 NGINX=""
-for c in nginx hestia-nginx /usr/sbin/nginx /usr/local/hestia/nginx/sbin/hestia-nginx; do
-  if command -v "$c" >/dev/null 2>&1; then NGINX=$(command -v "$c"); break; fi
+HESTIA_NGINX=0
+for c in hestia-nginx /usr/local/hestia/nginx/sbin/hestia-nginx nginx /usr/sbin/nginx; do
+  if command -v "$c" >/dev/null 2>&1; then
+    NGINX=$(command -v "$c")
+    [[ $c == hestia-nginx || $c == /usr/local/hestia/nginx/sbin/hestia-nginx ]] && HESTIA_NGINX=1
+    break
+  fi
 done
 if [[ -n $NGINX ]]; then
   mapfile -t nginx_rows < <("$NGINX" -T 2>/dev/null | awk '
@@ -81,7 +87,7 @@ for c in apache2ctl apachectl httpd apache2 /usr/sbin/apache2; do
 done
 if [[ -n $APACHE ]]; then
   while IFS='|' read -r h p proto; do add "$h" "" "$p" "$proto"; done < <(
-    "$APACHE" -S 2>&1 | awk '
+    "$APACHE" -S 2>&1 | awk -v hestia_nginx="$HESTIA_NGINX" '
       function has_ssl(location,    source_line, config, line_number, inside, enabled) {
         if(location=="") return 0
         if(match(location, /:[0-9]+$/)) {
@@ -106,6 +112,8 @@ if [[ -n $APACHE ]]; then
         location=""
         if(match(line, /\([^()]+:[0-9]+\)$/)) location=substr(line, RSTART+1, RLENGTH-2)
         sub(/[ \t]*\(.*/,"",line); host=trim(line)
+        # Hestia routes public traffic through Nginx; Apache 8080/8443 are backend listeners.
+        if(hestia_nginx && (port==8080 || port==8443)) next
         scheme=(port==443 || has_ssl(location)?"https":"http")
         if(host!="") print host "|" port "|" scheme
       }

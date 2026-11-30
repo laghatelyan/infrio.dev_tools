@@ -131,6 +131,7 @@ The template exposes macros for discovery and check intervals, per-check timeout
 - Nginx includes are expanded by `nginx -T`; unusual multiline directives, complex quoting, variables and uncommon listen syntax need additional testing.
 - Apache parsing depends on the human-readable `-S` output, which can vary between versions and distributions. For non-443 HTTPS vhosts, scheme inference checks the source VirtualHost file reported by `apachectl -S` for `SSLEngine on`; SSL directives supplied through complex include/variable setups may not be detected.
 - Wildcard server names, regex server names, default-only virtual hosts and Unix-socket-only listeners are not reliable external check targets and are omitted.
+- `.local` names are omitted because they are not public DNS targets. On HestiaCP, Apache listeners on ports 8080 and 8443 are treated as internal backends when the Hestia Nginx binary is detected; public checks should use the Nginx-facing ports instead.
 - A configured vhost is not proof that public DNS, firewall, routing or NAT makes it reachable.
 - HTTP checks request `/` and follow redirects. They do not validate application-specific content.
 - The HTTP status/time check uses `curl -k` so a broken certificate does not hide HTTP availability. TLS validity is measured separately with OpenSSL.
