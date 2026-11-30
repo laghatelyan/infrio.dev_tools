@@ -1,0 +1,8 @@
+# Troubleshooting
+
+- Run `nginx -T` and `apachectl -S` as root and confirm the expected vhosts appear.
+- Run `/usr/local/sbin/website-discovery.sh` and validate the JSON with `python -m json.tool` if Python is available for diagnostics (Python is not a runtime dependency).
+- Run `sudo -u zabbix zabbix_agent2 -t website.discovery`.
+- On the server/proxy, run `website-check.sh` as the Zabbix service user.
+- Confirm DNS resolution and outbound TCP access from the server/proxy.
+- Check `ExternalScripts` and server/proxy logs if external checks return unsupported item or execution errors.
