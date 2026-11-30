@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 export LC_ALL=C
 
-declare -A SEEN=()
+declare -A SEEN=() NGINX_HOSTS=()
 rows=()
 
 json_escape() {
@@ -17,7 +17,6 @@ valid_host() {
   [[ $h =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || return 1
   [[ $h != *..* ]] || return 1
   [[ $h != localhost ]] || return 1
-  [[ $h != *.local ]] || return 1
   return 0
 }
 
@@ -35,11 +34,9 @@ add() {
 
 # Nginx: parse the active configuration; HestiaCP may use its own binary outside PATH.
 NGINX=""
-HESTIA_NGINX=0
 for c in hestia-nginx /usr/local/hestia/nginx/sbin/hestia-nginx nginx /usr/sbin/nginx; do
   if command -v "$c" >/dev/null 2>&1; then
     NGINX=$(command -v "$c")
-    [[ $c == hestia-nginx || $c == /usr/local/hestia/nginx/sbin/hestia-nginx ]] && HESTIA_NGINX=1
     break
   fi
 done
@@ -76,6 +73,10 @@ if [[ -n $NGINX ]]; then
   for entry in "${nginx_rows[@]}"; do
     IFS=$'\t' read -r h ip p proto <<< "$entry"
     if [[ $ip == - ]]; then ip=""; fi
+    if valid_host "$h"; then
+      host_key=${h,,}
+      NGINX_HOSTS[$host_key]=1
+    fi
     add "$h" "$ip" "$p" "$proto"
   done
 fi
@@ -86,8 +87,15 @@ for c in apache2ctl apachectl httpd apache2 /usr/sbin/apache2; do
   if command -v "$c" >/dev/null 2>&1; then APACHE=$(command -v "$c"); break; fi
 done
 if [[ -n $APACHE ]]; then
-  while IFS='|' read -r h p proto; do add "$h" "" "$p" "$proto"; done < <(
-    "$APACHE" -S 2>&1 | awk -v hestia_nginx="$HESTIA_NGINX" '
+  while IFS='|' read -r h p proto; do
+    # When both servers define a hostname, use the Nginx-facing endpoint for
+    # external checks. Apache may be a private reverse-proxy backend on any port.
+    if ! valid_host "$h"; then continue; fi
+    host_key=${h,,}
+    if [[ ${NGINX_HOSTS[$host_key]+yes} ]]; then continue; fi
+    add "$h" "" "$p" "$proto"
+  done < <(
+    "$APACHE" -S 2>&1 | awk '
       function has_ssl(location,    source_line, config, line_number, inside, enabled) {
         if(location=="") return 0
         if(match(location, /:[0-9]+$/)) {
@@ -112,8 +120,6 @@ if [[ -n $APACHE ]]; then
         location=""
         if(match(line, /\([^()]+:[0-9]+\)$/)) location=substr(line, RSTART+1, RLENGTH-2)
         sub(/[ \t]*\(.*/,"",line); host=trim(line)
-        # Hestia routes public traffic through Nginx; Apache 8080/8443 are backend listeners.
-        if(hestia_nginx && (port==8080 || port==8443)) next
         scheme=(port==443 || has_ssl(location)?"https":"http")
         if(host!="") print host "|" port "|" scheme
       }
