@@ -62,7 +62,7 @@ def main() -> None:
     require(len(items) == 3, "expected status, response-time and TLS-expiry prototypes")
     for item in items:
         require(item.get("type") == "EXTERNAL", f"{item['name']} is not an external check")
-        require(item.get("timeout") == "20s", f"{item['name']} must set a 20s timeout")
+        require(item.get("timeout") == "{$WEBSITE.CHECK.TIMEOUT}", f"{item['name']} must use the configurable timeout macro")
         for macro in ("HOST", "PORT", "SCHEME"):
             require(f"{{#WEBSITE.{macro}}}" in item["key"], f"{item['name']} lacks {macro} macro")
 
@@ -70,7 +70,19 @@ def main() -> None:
     for trigger in rule.get("trigger_prototypes", []):
         trigger_items.update(re.findall(r"website-check\.sh\[[^]]+\]", trigger["expression"]))
     require(trigger_items <= item_keys, "trigger expression references an absent item prototype")
-    require(len(rule.get("trigger_prototypes", [])) == 3, "expected availability, 5xx and TLS triggers")
+    require(len(rule.get("trigger_prototypes", [])) == 5, "expected availability, 5xx, response-time and TLS triggers")
+    macros = {macro["macro"]: macro.get("value") for macro in template.get("macros", [])}
+    required_macros = {
+        "{$WEBSITE.DISCOVERY.INTERVAL}",
+        "{$WEBSITE.HTTP.INTERVAL}",
+        "{$WEBSITE.TLS.INTERVAL}",
+        "{$WEBSITE.CHECK.TIMEOUT}",
+        "{$WEBSITE.RESPONSE.TIME.WARN}",
+        "{$WEBSITE.TLS.EXPIRY.WARN}",
+        "{$WEBSITE.TLS.EXPIRY.CRIT}",
+    }
+    require(required_macros <= macros.keys(), "missing tunable template macros")
+    require(macros["{$WEBSITE.CHECK.TIMEOUT}"] == "20s", "default check timeout must be 20 seconds")
 
     overrides = rule.get("overrides", [])
     require(len(overrides) == 1, "expected HTTP-only TLS override")
@@ -87,7 +99,7 @@ def main() -> None:
     uuids = list(walk_uuids(config))
     require(all(re.fullmatch(r"[0-9a-f]{32}", value) for value in uuids), "invalid UUID format")
     require(len(uuids) == len(set(uuids)), "duplicate UUID in template export")
-    print(f"Template structure valid: {len(items)} item prototypes, 3 trigger prototypes, {len(uuids)} unique UUIDs")
+    print(f"Template structure valid: {len(items)} item prototypes, 5 trigger prototypes, {len(uuids)} unique UUIDs")
 
 
 if __name__ == "__main__":

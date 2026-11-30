@@ -10,14 +10,37 @@ zabbix_export:
       description: |
         Discovers configured Nginx and Apache virtual hosts through Zabbix Agent 2.
         Website HTTP and TLS checks execute on the Zabbix server or assigned proxy.
+        Thresholds and polling intervals can be adjusted with the template macros.
       groups:
         - name: Templates/Applications
+      macros:
+        - macro: '{$WEBSITE.DISCOVERY.INTERVAL}'
+          value: 5m
+          description: 'How often to rediscover configured virtual hosts.'
+        - macro: '{$WEBSITE.HTTP.INTERVAL}'
+          value: 1m
+          description: 'How often to check HTTP status and response time.'
+        - macro: '{$WEBSITE.TLS.INTERVAL}'
+          value: 1h
+          description: 'How often to check TLS certificate expiry.'
+        - macro: '{$WEBSITE.CHECK.TIMEOUT}'
+          value: 20s
+          description: 'Maximum duration for one external check.'
+        - macro: '{$WEBSITE.RESPONSE.TIME.WARN}'
+          value: '2'
+          description: 'Average response time warning threshold in seconds.'
+        - macro: '{$WEBSITE.TLS.EXPIRY.WARN}'
+          value: '30'
+          description: 'Warning threshold for TLS certificate expiry in days.'
+        - macro: '{$WEBSITE.TLS.EXPIRY.CRIT}'
+          value: '7'
+          description: 'High severity threshold for TLS certificate expiry in days.'
       discovery_rules:
         - uuid: a68c50d213f04b7abf7bf9e473821929
           name: 'Website discovery'
           type: ZABBIX_ACTIVE
           key: website.discovery
-          delay: 5m
+          delay: '{$WEBSITE.DISCOVERY.INTERVAL}'
           lifetime_type: DELETE_AFTER
           lifetime: 7d
           description: 'Discovers active Nginx and Apache virtual hosts from local server configuration.'
@@ -26,8 +49,8 @@ zabbix_export:
               name: 'Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] HTTP status'
               type: EXTERNAL
               key: 'website-check.sh[status,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}]'
-              delay: 1m
-              timeout: 20s
+              delay: '{$WEBSITE.HTTP.INTERVAL}'
+              timeout: '{$WEBSITE.CHECK.TIMEOUT}'
               history: 30d
               value_type: UNSIGNED
               description: 'HTTP response status. 0 means the endpoint could not be reached.'
@@ -38,8 +61,8 @@ zabbix_export:
               name: 'Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] response time'
               type: EXTERNAL
               key: 'website-check.sh[time,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}]'
-              delay: 1m
-              timeout: 20s
+              delay: '{$WEBSITE.HTTP.INTERVAL}'
+              timeout: '{$WEBSITE.CHECK.TIMEOUT}'
               history: 30d
               value_type: FLOAT
               units: s
@@ -51,8 +74,8 @@ zabbix_export:
               name: 'Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] TLS days remaining'
               type: EXTERNAL
               key: 'website-check.sh[tls_days,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}]'
-              delay: 1h
-              timeout: 20s
+              delay: '{$WEBSITE.TLS.INTERVAL}'
+              timeout: '{$WEBSITE.CHECK.TIMEOUT}'
               history: 90d
               value_type: FLOAT
               units: d
@@ -78,13 +101,29 @@ zabbix_export:
                 - tag: scope
                   value: availability
             - uuid: 1dc332db6fac48c3a26f5c0e540cc718
-              expression: 'last(/Template Website Discovery by Agent 2/website-check.sh[tls_days,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}])<30'
-              name: 'Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] TLS certificate expires within 30 days'
+              expression: 'last(/Template Website Discovery by Agent 2/website-check.sh[tls_days,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}])<{$WEBSITE.TLS.EXPIRY.WARN} and last(/Template Website Discovery by Agent 2/website-check.sh[tls_days,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}])>={$WEBSITE.TLS.EXPIRY.CRIT}'
+              name: 'Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] TLS certificate expires within {$WEBSITE.TLS.EXPIRY.WARN} days'
               priority: WARNING
-              description: 'The certificate expires in fewer than 30 days or is already expired.'
+              description: 'The certificate is inside the warning window and outside the critical window.'
               tags:
                 - tag: scope
                   value: security
+            - uuid: af3204b5210c453a92c75ea2af1ca263
+              expression: 'last(/Template Website Discovery by Agent 2/website-check.sh[tls_days,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}])<{$WEBSITE.TLS.EXPIRY.CRIT}'
+              name: 'Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] TLS certificate expires within {$WEBSITE.TLS.EXPIRY.CRIT} days'
+              priority: HIGH
+              description: 'The certificate expires within the critical window or is already expired.'
+              tags:
+                - tag: scope
+                  value: security
+            - uuid: b4c89a70e34b4fbfa1dc48f691e0e73c
+              expression: 'avg(/Template Website Discovery by Agent 2/website-check.sh[time,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}],5m)>{$WEBSITE.RESPONSE.TIME.WARN}'
+              name: 'Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] response time is high'
+              priority: WARNING
+              description: 'Average response time exceeded the configured threshold.'
+              tags:
+                - tag: scope
+                  value: performance
           overrides:
             - name: 'Disable TLS checks for HTTP sites'
               step: '1'
@@ -99,5 +138,5 @@ zabbix_export:
                   status: DISABLED
                 - operationobject: TRIGGER_PROTOTYPE
                   operator: REGEXP
-                  value: 'TLS certificate expires within 30 days$'
+                  value: 'TLS certificate expires within .* days$'
                   status: DISABLED

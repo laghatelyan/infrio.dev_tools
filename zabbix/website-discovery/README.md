@@ -48,7 +48,9 @@ python3 -m pip install -r tests/requirements.txt
 bash tests/run.sh
 ```
 
-This validates script behavior and template structure/references. Import the YAML into a staging Zabbix 8.0 instance to validate it against that server's actual importer.
+This validates script behavior and template structure/references. The GitHub Actions workflow also starts an isolated Zabbix 8.0 stack and imports the template through the official API.
+
+To run the importer against your own disposable Zabbix 8.0 instance, set `ZABBIX_API_URL`, `ZABBIX_USERNAME` and `ZABBIX_PASSWORD`, then run `python3 tests/zabbix-import.py`. It creates or updates the template in that instance, so do not point it at production.
 
 ## Installation on monitored host
 
@@ -98,7 +100,7 @@ The helper also supports `tls_subject` and `tls_issuer` for manual checks; these
 
 ## Import the Zabbix template
 
-Import [`templates/website-discovery.yaml`](templates/website-discovery.yaml) in **Data collection → Templates → Import**, then link `Template Website Discovery by Agent 2` to the monitored hosts. It includes the discovery rule, HTTP/TLS item prototypes, availability/5xx/certificate trigger prototypes and an override that disables TLS prototypes for HTTP-only sites.
+Import [`templates/website-discovery.yaml`](templates/website-discovery.yaml) in **Data collection → Templates → Import**, then link `Template Website Discovery by Agent 2` to the monitored hosts. It includes the discovery rule, HTTP/TLS item prototypes, availability/5xx/response-time/certificate trigger prototypes and an override that disables TLS prototypes and triggers for HTTP-only sites.
 
 Checks execute on the server/proxy assigned to the monitored host. Confirm that server/proxy DNS can resolve each discovered hostname and outbound access is allowed. The TLS certificate item becomes unsupported if certificate retrieval or parsing fails, so monitoring distinguishes that failure from an actual certificate with zero days remaining.
 
@@ -121,7 +123,7 @@ LLD macros are included directly in the discovery JSON:
 - `{#WEBSITE.PORT}`
 - `{#WEBSITE.SCHEME}`
 
-The template uses a 20-second per-item timeout, 1-minute intervals for status/time and 1-hour/day intervals for certificate metrics. Increase intervals for hosts with many vhosts if needed. TLS days remaining is signed so expired certificates report negative values; retrieval failures make the item unsupported.
+The template exposes macros for discovery and check intervals, per-check timeout, response-time warning, and warning/critical TLS expiry windows. Defaults are 5m discovery, 1m HTTP checks, 1h TLS checks, 20s timeout, 2s average response-time warning, and 30/7-day TLS warning/critical windows. TLS days remaining is signed so expired certificates report negative values; retrieval failures make the item unsupported.
 
 ## Important limitations
 
@@ -132,6 +134,7 @@ The template uses a 20-second per-item timeout, 1-minute intervals for status/ti
 - A configured vhost is not proof that public DNS, firewall, routing or NAT makes it reachable.
 - HTTP checks request `/` and follow redirects. They do not validate application-specific content.
 - The HTTP status/time check uses `curl -k` so a broken certificate does not hide HTTP availability. TLS validity is measured separately with OpenSSL.
+- The TLS item reports certificate expiry only; it does not validate certificate trust chains or hostname matching.
 - The TLS script connects to the hostname and port from the Zabbix server/proxy. DNS must resolve there.
 - The TLS helper fails the item when certificate retrieval or expiry parsing fails; inspect unsupported item details and the HTTP status item to diagnose reachability.
 - TLS subject/issuer are text values and should not be used as numeric trigger data.

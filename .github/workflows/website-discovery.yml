@@ -1,0 +1,89 @@
+name: Website discovery checks
+
+on:
+  push:
+    paths:
+      - 'zabbix/website-discovery/**'
+      - '.github/workflows/website-discovery.yml'
+  pull_request:
+    paths:
+      - 'zabbix/website-discovery/**'
+      - '.github/workflows/website-discovery.yml'
+
+jobs:
+  test:
+    name: Bash smoke tests (Ubuntu ${{ matrix.ubuntu }})
+    runs-on: ubuntu-${{ matrix.ubuntu }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ['22.04', '24.04']
+    defaults:
+      run:
+        working-directory: zabbix/website-discovery
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Install template validator dependency
+        run: python -m pip install -r tests/requirements.txt
+      - name: Run shell and template checks
+        run: bash tests/run.sh
+
+  zabbix-import:
+    name: Import template into Zabbix 8.0
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: zabbix
+          MYSQL_DATABASE: zabbix
+          MYSQL_USER: zabbix
+          MYSQL_PASSWORD: zabbix
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pzabbix --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=18
+      zabbix-server:
+        image: zabbix/zabbix-server-mysql:alpine-8.0-latest
+        env:
+          DB_SERVER_HOST: mysql
+          MYSQL_DATABASE: zabbix
+          MYSQL_USER: zabbix
+          MYSQL_PASSWORD: zabbix
+          MYSQL_ROOT_PASSWORD: zabbix
+        ports:
+          - 10051:10051
+      zabbix-web:
+        image: zabbix/zabbix-web-nginx-mysql:alpine-8.0-latest
+        env:
+          ZBX_SERVER_HOST: zabbix-server
+          DB_SERVER_HOST: mysql
+          MYSQL_DATABASE: zabbix
+          MYSQL_USER: zabbix
+          MYSQL_PASSWORD: zabbix
+          MYSQL_ROOT_PASSWORD: zabbix
+          PHP_TZ: UTC
+        ports:
+          - 8080:8080
+    defaults:
+      run:
+        working-directory: zabbix/website-discovery
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Install template validator dependency
+        run: python -m pip install -r tests/requirements.txt
+      - name: Import template through the Zabbix 8.0 API
+        run: python tests/zabbix-import.py
