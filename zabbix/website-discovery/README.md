@@ -29,7 +29,7 @@ Automatic discovery of Nginx and Apache virtual hosts for **Zabbix 8.0**, with H
 
 - Zabbix Agent 2.
 - Bash 4 or newer.
-- Nginx and/or Apache tools (`nginx -T`, `apachectl -S`, `apache2ctl -S` or `httpd -S`).
+- Nginx and/or Apache tools. The discovery script supports `nginx -T`, HestiaCP's `hestia-nginx -T`, `apachectl -S`, `apache2ctl -S`, `httpd -S` and `apache2 -S`.
 - `sudo` and `visudo` (provided by the sudo package) for the restricted discovery command. The installer checks `/usr/sbin` and `/sbin` if `visudo` is missing from `PATH`.
 
 ### Zabbix server/proxy

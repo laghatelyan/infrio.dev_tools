@@ -32,9 +32,13 @@ add() {
   rows+=("$host|$bind|$port|$scheme")
 }
 
-# Nginx: parse `nginx -T` output; server_name and listen directives are scoped to server{}.
-if command -v nginx >/dev/null 2>&1; then
-  mapfile -t nginx_rows < <(nginx -T 2>/dev/null | awk '
+# Nginx: parse the active configuration; HestiaCP may use its own binary outside PATH.
+NGINX=""
+for c in nginx hestia-nginx /usr/sbin/nginx /usr/local/hestia/nginx/sbin/hestia-nginx; do
+  if command -v "$c" >/dev/null 2>&1; then NGINX=$(command -v "$c"); break; fi
+done
+if [[ -n $NGINX ]]; then
+  mapfile -t nginx_rows < <("$NGINX" -T 2>/dev/null | awk '
     function trim(s){gsub(/^[ \t]+|[ \t]+$/, "", s); return s}
     function emit( i,j,n,host,ep,ssl,ip,port,parts) {
       for(i=1;i<=nn;i++) for(j=1;j<=nl;j++) {
@@ -70,9 +74,11 @@ if command -v nginx >/dev/null 2>&1; then
   done
 fi
 
-# Apache: apachectl -S output lists namevhost and aliases, with port context.
+# Apache: control wrappers and the apache2 binary emit namevhost and alias context.
 APACHE=""
-for c in apache2ctl apachectl httpd; do if command -v "$c" >/dev/null 2>&1; then APACHE=$c; break; fi; done
+for c in apache2ctl apachectl httpd apache2 /usr/sbin/apache2; do
+  if command -v "$c" >/dev/null 2>&1; then APACHE=$(command -v "$c"); break; fi
+done
 if [[ -n $APACHE ]]; then
   while IFS='|' read -r h p proto; do add "$h" "" "$p" "$proto"; done < <(
     "$APACHE" -S 2>&1 | awk '
