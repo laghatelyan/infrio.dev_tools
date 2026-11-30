@@ -14,7 +14,7 @@ json_escape() {
 
 valid_host() {
   local h=${1,,}
-  [[ $h =~ ^\*\.[a-z0-9.-]+$ || $h =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || return 1
+  [[ $h =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || return 1
   [[ $h != *..* ]] || return 1
   [[ $h != localhost ]] || return 1
   return 0

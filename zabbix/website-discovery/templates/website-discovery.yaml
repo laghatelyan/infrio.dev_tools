@@ -1,0 +1,103 @@
+zabbix_export:
+  version: '8.0'
+  template_groups:
+    - uuid: 49a4c56b2a824dba98fe3f83ae2bd079
+      name: Templates/Applications
+  templates:
+    - uuid: 9a43ed9b84904e07a95a8e2b1be9bf31
+      template: 'Template Website Discovery by Agent 2'
+      name: 'Template Website Discovery by Agent 2'
+      description: |
+        Discovers configured Nginx and Apache virtual hosts through Zabbix Agent 2.
+        Website HTTP and TLS checks execute on the Zabbix server or assigned proxy.
+      groups:
+        - name: Templates/Applications
+      discovery_rules:
+        - uuid: a68c50d213f04b7abf7bf9e473821929
+          name: 'Website discovery'
+          type: ZABBIX_ACTIVE
+          key: website.discovery
+          delay: 5m
+          lifetime_type: DELETE_AFTER
+          lifetime: 7d
+          description: 'Discovers active Nginx and Apache virtual hosts from local server configuration.'
+          item_prototypes:
+            - uuid: 95c8b5df1cbb44b4a647fe3d503e09c1
+              name: 'Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] HTTP status'
+              type: EXTERNAL
+              key: 'website-check.sh[status,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}]'
+              delay: 1m
+              timeout: 20s
+              history: 30d
+              value_type: UNSIGNED
+              description: 'HTTP response status. 0 means the endpoint could not be reached.'
+              tags:
+                - tag: component
+                  value: website
+            - uuid: 8a05086321b04a05961231fce9708c2e
+              name: 'Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] response time'
+              type: EXTERNAL
+              key: 'website-check.sh[time,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}]'
+              delay: 1m
+              timeout: 20s
+              history: 30d
+              value_type: FLOAT
+              units: s
+              description: 'Total curl request time, including redirects.'
+              tags:
+                - tag: component
+                  value: website
+            - uuid: 925a1e58d9514fc48d4766da9f6c6d13
+              name: 'Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] TLS days remaining'
+              type: EXTERNAL
+              key: 'website-check.sh[tls_days,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}]'
+              delay: 1h
+              timeout: 20s
+              history: 90d
+              value_type: FLOAT
+              units: d
+              description: 'Certificate retrieval failures make the item unsupported. Expired certificates have negative values.'
+              tags:
+                - tag: component
+                  value: tls
+          trigger_prototypes:
+            - uuid: e8e02f30962f4053ac74d7f06edcc1c4
+              expression: 'last(/Template Website Discovery by Agent 2/website-check.sh[status,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}])=0'
+              name: 'Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] is unreachable'
+              priority: HIGH
+              description: 'The Zabbix server/proxy could not obtain an HTTP response.'
+              tags:
+                - tag: scope
+                  value: availability
+            - uuid: 3ed11232da8d46a79e1caec533b4f809
+              expression: 'last(/Template Website Discovery by Agent 2/website-check.sh[status,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}])>=500 and last(/Template Website Discovery by Agent 2/website-check.sh[status,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}])<600'
+              name: 'Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] returns HTTP 5xx'
+              priority: AVERAGE
+              description: 'The endpoint returned a server error status.'
+              tags:
+                - tag: scope
+                  value: availability
+            - uuid: 1dc332db6fac48c3a26f5c0e540cc718
+              expression: 'last(/Template Website Discovery by Agent 2/website-check.sh[tls_days,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}])<30'
+              name: 'Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] TLS certificate expires within 30 days'
+              priority: WARNING
+              description: 'The certificate expires in fewer than 30 days or is already expired.'
+              tags:
+                - tag: scope
+                  value: security
+          overrides:
+            - name: 'Disable TLS checks for HTTP sites'
+              step: '1'
+              filter:
+                conditions:
+                  - macro: '{#WEBSITE.SCHEME}'
+                    value: '^http$'
+              operations:
+                - operationobject: ITEM_PROTOTYPE
+                  operator: REGEXP
+                  value: 'TLS days remaining$'
+                  status: DISABLED
+                - operationobject: TRIGGER_PROTOTYPE
+                  operator: REGEXP
+                  value: 'TLS certificate expires within 30 days$'
+                  status: DISABLED

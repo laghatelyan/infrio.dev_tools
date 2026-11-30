@@ -2,7 +2,7 @@
 
 Automatic discovery of Nginx and Apache virtual hosts for **Zabbix 8.0**, with HTTP/HTTPS checks executed by the **Zabbix server or proxy**.
 
-> **Development status: Alpha.** The repository contains the Bash discovery and external-check scripts plus installation helpers. The Zabbix template export is not yet included; create the discovery rule and prototypes using the configuration below, then export the finished template from your own Zabbix 8.0 instance. Do not treat this initial release as production-validated.
+> **Development status: Alpha.** Validate the scripts and imported template in a staging Zabbix 8.0 environment before production use.
 
 ## Architecture
 
@@ -47,7 +47,7 @@ Run as root from the cloned repository:
 ./install.sh
 ```
 
-The installer places the discovery script in `/usr/local/sbin`, adds one restricted sudoers rule, configures `website.discovery` in the Agent 2 include directory and restarts Agent 2.
+The installer places only the discovery script on the monitored host, adds one restricted sudoers rule, configures `website.discovery` in the Agent 2 include directory and restarts Agent 2.
 
 Test locally:
 
@@ -66,13 +66,13 @@ Expected output shape:
 
 ## Install external checks on Zabbix server/proxy
 
-Copy `scripts/website-check.sh` to the configured `ExternalScripts` directory, e.g.:
+On each Zabbix server/proxy that executes the checks, run the installer as root and pass the configured `ExternalScripts` directory if it differs from the default:
 
 ```bash
-install -o root -g zabbix -m 0750 scripts/website-check.sh /usr/lib/zabbix/externalscripts/website-check.sh
+sudo ./install-external-check.sh /usr/lib/zabbix/externalscripts
 ```
 
-The actual directory depends on the package and `ExternalScripts` setting. Ensure the Zabbix server/proxy process user can execute the file. Restart server/proxy only if required by your deployment policy.
+The directory must already exist and the `zabbix` group must be present. Ensure the path matches `ExternalScripts`; restart the server/proxy only if required by your deployment policy.
 
 Examples:
 
@@ -83,12 +83,17 @@ sudo -u zabbix /usr/lib/zabbix/externalscripts/website-check.sh tls_days example
 ```
 
 External checks execute on the Zabbix server, or on the proxy monitoring the host. See the [Zabbix external check documentation](https://www.zabbix.com/documentation/8.0/en/manual/config/items/itemtypes/external).
+The helper also supports `tls_subject` and `tls_issuer` for manual checks; these text modes are not included as template items because external-check error output can be stored as text data.
 
-## Zabbix template configuration
+## Import the Zabbix template
 
-Create a template named `Template Website Discovery by Agent 2` and link it to the monitored hosts.
+Import [`templates/website-discovery.yaml`](templates/website-discovery.yaml) in **Data collection → Templates → Import**, then link `Template Website Discovery by Agent 2` to the monitored hosts. It includes the discovery rule, HTTP/TLS item prototypes, availability/5xx/certificate trigger prototypes and an override that disables TLS prototypes for HTTP-only sites.
 
-### Discovery rule
+Checks execute on the server/proxy assigned to the monitored host. Confirm that server/proxy DNS can resolve each discovered hostname and outbound access is allowed. The TLS certificate item becomes unsupported if certificate retrieval or parsing fails, so monitoring distinguishes that failure from an actual certificate with zero days remaining.
+
+### Included discovery configuration
+
+The discovery rule is configured as follows:
 
 | Field | Value |
 |---|---|
@@ -105,46 +110,21 @@ LLD macros are included directly in the discovery JSON:
 - `{#WEBSITE.PORT}`
 - `{#WEBSITE.SCHEME}`
 
-### Item prototypes
-
-Create the following prototypes under the discovery rule. Set type to **External check** (type value 10 in exports), information type to Numeric (unsigned) for status and Numeric (float) for response time.
-
-| Name | Key | Type / value |
-|---|---|---|
-| `Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] HTTP status` | `website-check.sh[status,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}]` | External check / Numeric unsigned |
-| `Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] response time` | `website-check.sh[time,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}]` | External check / Numeric float |
-| `Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] TLS days remaining` | `website-check.sh[tls_days,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}]` | External check / Numeric (signed) |
-| `Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] TLS subject` | `website-check.sh[tls_subject,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}]` | External check / Character |
-| `Website [{#WEBSITE.HOST}:{#WEBSITE.PORT}] TLS issuer` | `website-check.sh[tls_issuer,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}]` | External check / Character |
-
-Set update intervals around 1m for status/time and 1h for certificate metadata. Avoid very short intervals on hosts with hundreds of discovered vhosts.
-
-For HTTP-only vhosts, the TLS prototypes should be filtered out with an LLD override where `{#WEBSITE.SCHEME}` does not equal `https`.
-
-### Trigger prototypes
-
-Suggested trigger prototypes:
-
-- HTTP check failed: `last(/Template Website Discovery by Agent 2/website-check.sh[status,{#WEBSITE.HOST},{#WEBSITE.PORT},{#WEBSITE.SCHEME}])=0`
-- HTTP 5xx: status is between 500 and 599.
-- TLS expires within 30 days: TLS days remaining is below 30 and above 0.
-- TLS expires within 7 days: TLS days remaining is below 7 and above 0.
-
-Use the exact discovered item key in the expression generated by your Zabbix frontend. For a robust deployment, distinguish connection failure (`0`) from an HTTP response such as `404` (the server is reachable, but the site may be misconfigured).
+The template uses a 20-second per-item timeout, 1-minute intervals for status/time and 1-hour/day intervals for certificate metrics. Increase intervals for hosts with many vhosts if needed. TLS days remaining is signed so expired certificates report negative values; retrieval failures make the item unsupported.
 
 ## Important limitations
 
 - The parser reads active configuration output, but it is intentionally lightweight and is not a complete Nginx/Apache configuration parser.
 - Nginx includes are expanded by `nginx -T`; unusual multiline directives, complex quoting, variables and uncommon listen syntax need additional testing.
 - Apache parsing depends on the human-readable `-S` output, which can vary between versions and distributions.
-- Wildcard server names, regex server names, default-only virtual hosts and Unix-socket-only listeners are not reliable external check targets and may be omitted.
+- Wildcard server names, regex server names, default-only virtual hosts and Unix-socket-only listeners are not reliable external check targets and are omitted.
 - A configured vhost is not proof that public DNS, firewall, routing or NAT makes it reachable.
 - HTTP checks request `/` and follow redirects. They do not validate application-specific content.
 - The HTTP status/time check uses `curl -k` so a broken certificate does not hide HTTP availability. TLS validity is measured separately with OpenSSL.
 - The TLS script connects to the hostname and port from the Zabbix server/proxy. DNS must resolve there.
-- The TLS helper currently returns `0` if certificate retrieval fails; use the HTTP status item alongside it to distinguish reachability problems.
+- The TLS helper fails the item when certificate retrieval or expiry parsing fails; inspect unsupported item details and the HTTP status item to diagnose reachability.
 - TLS subject/issuer are text values and should not be used as numeric trigger data.
-- The initial repository does not include a prebuilt, schema-validated Zabbix YAML/XML template. Configure the rule/prototypes above in Zabbix 8.0 and export the template from the frontend.
+- The YAML template follows the Zabbix 8.0 import format; importing it into a live Zabbix instance is the final schema validation step.
 
 ## Uninstallation
 

@@ -4,4 +4,4 @@ set -Eeuo pipefail
 rm -f /usr/local/sbin/website-discovery.sh /usr/local/lib/zabbix/externalscripts/website-check.sh
 rm -f /etc/sudoers.d/zabbix-website-discovery /etc/zabbix/zabbix_agent2.d/website-discovery.conf
 systemctl restart zabbix-agent2 2>/dev/null || true
-echo 'Removed website discovery integration. Zabbix template must be unlinked/deleted separately.'
+echo 'Removed agent-side website discovery integration. Remove website-check.sh from each server/proxy ExternalScripts directory and unlink/delete the Zabbix template separately.'
