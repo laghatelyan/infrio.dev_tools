@@ -49,15 +49,15 @@ class ZabbixApiRequestTests(unittest.TestCase):
     def setUp(self):
         self.server.requests.clear()
 
-    def test_authenticated_configuration_call_uses_auth_property(self):
+    def test_authenticated_configuration_call_uses_bearer_header(self):
         self.assertTrue(zabbix_import.request("configuration.import", {}, auth="test-token"))
         payload, authorization = self.server.requests[-1]
-        self.assertEqual(payload["auth"], "test-token")
-        self.assertIsNone(authorization)
+        self.assertNotIn("auth", payload)
+        self.assertEqual(authorization, "Bearer test-token")
 
     def test_logout_uses_empty_array_and_bearer_header(self):
         self.assertTrue(
-            zabbix_import.request("user.logout", [], auth="test-token", auth_header=True)
+            zabbix_import.request("user.logout", [], auth="test-token")
         )
         payload, authorization = self.server.requests[-1]
         self.assertEqual(payload["params"], [])

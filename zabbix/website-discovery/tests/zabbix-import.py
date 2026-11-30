@@ -17,13 +17,11 @@ PASSWORD = os.environ.get("ZABBIX_PASSWORD", "zabbix")
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "website-discovery.yaml"
 
 
-def request(method: str, params, auth: str | None = None, auth_header: bool = False):
+def request(method: str, params, auth: str | None = None):
     request_id = int(time.time() * 1000) % 2_000_000_000
     body = {"jsonrpc": "2.0", "method": method, "params": params, "id": request_id}
-    if auth and not auth_header:
-        body["auth"] = auth
     headers = {"Content-Type": "application/json-rpc"}
-    if auth and auth_header:
+    if auth:
         headers["Authorization"] = f"Bearer {auth}"
     req = urllib.request.Request(
         API_URL,
@@ -87,7 +85,7 @@ def main() -> None:
             raise RuntimeError(f"expected one imported template, found {len(templates)}")
         print("Zabbix 8.0 imported templates/website-discovery.yaml successfully")
     finally:
-        request("user.logout", [], auth=token, auth_header=True)
+        request("user.logout", [], auth=token)
 
 
 if __name__ == "__main__":
