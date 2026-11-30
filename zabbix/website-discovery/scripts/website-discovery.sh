@@ -87,6 +87,18 @@ for c in apache2ctl apachectl httpd apache2 /usr/sbin/apache2; do
   if command -v "$c" >/dev/null 2>&1; then APACHE=$(command -v "$c"); break; fi
 done
 if [[ -n $APACHE ]]; then
+  apache_dump() {
+    if [[ ${APACHE##*/} == apache2 ]]; then
+      local apache_root
+      apache_root=$("$APACHE" -V 2>&1 | sed -n 's/.*HTTPD_ROOT="\([^"]*\)".*/\1/p' | head -n1)
+      if [[ -n $apache_root && -r $apache_root/envvars ]]; then
+        # Debian-family Apache binaries need the same environment loaded by apache2ctl.
+        # shellcheck disable=SC1090
+        . "$apache_root/envvars"
+      fi
+    fi
+    "$APACHE" -S 2>&1
+  }
   while IFS='|' read -r h p proto; do
     # When both servers define a hostname, use the Nginx-facing endpoint for
     # external checks. Apache may be a private reverse-proxy backend on any port.
@@ -95,7 +107,7 @@ if [[ -n $APACHE ]]; then
     if [[ ${NGINX_HOSTS[$host_key]+yes} ]]; then continue; fi
     add "$h" "" "$p" "$proto"
   done < <(
-    "$APACHE" -S 2>&1 | awk '
+    apache_dump | awk '
       function has_ssl(location,    source_line, config, line_number, inside, enabled) {
         if(location=="") return 0
         if(match(location, /:[0-9]+$/)) {
