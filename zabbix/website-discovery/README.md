@@ -2,7 +2,7 @@
 
 Automatic discovery of Nginx and Apache virtual hosts for **Zabbix 8.0**, with HTTP/HTTPS checks executed by the **Zabbix server or proxy**.
 
-> **Development status: Alpha.** Validate the scripts and imported template in a staging Zabbix 8.0 environment before production use.
+> **Stable release: 1.0.0.** CI tests the scripts on Ubuntu 22.04 and 24.04 and imports the template into Zabbix 8.0.
 
 ## Architecture
 
