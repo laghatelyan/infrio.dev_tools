@@ -93,8 +93,14 @@ if [[ -n $APACHE ]]; then
       apache_root=$("$APACHE" -V 2>&1 | sed -n 's/.*HTTPD_ROOT="\([^"]*\)".*/\1/p' | head -n1)
       if [[ -n $apache_root && -r $apache_root/envvars ]]; then
         # Debian-family Apache binaries need the same environment loaded by apache2ctl.
-        # shellcheck disable=SC1090
-        . "$apache_root/envvars"
+        # Their envvars file may reference unset variables, so source it without nounset.
+        (
+          set +u
+          # shellcheck disable=SC1090
+          . "$apache_root/envvars"
+          "$APACHE" -S
+        ) 2>&1
+        return
       fi
     fi
     "$APACHE" -S 2>&1
