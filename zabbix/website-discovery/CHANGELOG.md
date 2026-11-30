@@ -5,6 +5,9 @@
 - Split agent and server/proxy installation so external checks are installed in the configured ExternalScripts directory.
 - Report TLS retrieval/parse errors as unsupported external checks instead of returning a misleading zero.
 - Excluded wildcard server names from discovery targets.
+- Fixed Nginx discovery records with an empty bind address being dropped by Bash field splitting.
+- Detect Apache HTTPS vhosts on non-standard ports when `SSLEngine on` is present in the source VirtualHost file.
+- Added Bash smoke tests for Nginx/Apache discovery, HTTP/TLS checks and template structure.
 
 ## 0.1.0-alpha
 - Initial Nginx and Apache discovery implementation.

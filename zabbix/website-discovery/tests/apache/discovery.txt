@@ -1,0 +1,10 @@
+VirtualHost configuration:
+*:80 is a NameVirtualHost
+         default server apache-example.org (/etc/apache2/sites-enabled/example.conf:1)
+         port 80 namevhost apache-example.org (/etc/apache2/sites-enabled/example.conf:1)
+                 alias www.apache-example.org
+*:8443 is a NameVirtualHost
+         port 8443 namevhost secure-apache.example.org (@SSL_CONF@)
+                 alias tls-apache.example.org
+*:8080 is a NameVirtualHost
+         port 8080 namevhost custom-http.example.org (/etc/apache2/sites-enabled/custom-http.conf:1)

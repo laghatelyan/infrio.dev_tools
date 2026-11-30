@@ -44,7 +44,7 @@ if command -v nginx >/dev/null 2>&1; then
         if(ep ~ /^\[/) { tmpaddr=ep; sub(/^\[/,"",tmpaddr); ip=tmpaddr; sub(/\].*/,"",ip); sub(/^.*\]:/,"",tmpaddr); port=tmpaddr }
         else if(ep ~ /:/) { n=split(ep,parts,":"); port=parts[n]; ip=ep; sub(/:[^:]*$/, "", ip); if(ip=="*") ip="" }
         else port=ep
-        if(port ~ /^[0-9]+$/) print host "\t" ip "\t" port "\t" ((ssl || port==443)?"https":"http")
+        if(port ~ /^[0-9]+$/) print host "\t" (ip==""?"-":ip) "\t" port "\t" ((ssl || port==443)?"https":"http")
       }
     }
     /^[ \t]*server[ \t]*\{/ { if(!inside){inside=1; depth=1; nn=nl=0; delete names; delete listens; delete listen_ssl}; next }
@@ -63,7 +63,11 @@ if command -v nginx >/dev/null 2>&1; then
       if(depth<=0){emit(); inside=0}
     }
   ')
-  for entry in "${nginx_rows[@]}"; do IFS=$'\t' read -r h ip p proto <<< "$entry"; add "$h" "$ip" "$p" "$proto"; done
+  for entry in "${nginx_rows[@]}"; do
+    IFS=$'\t' read -r h ip p proto <<< "$entry"
+    if [[ $ip == - ]]; then ip=""; fi
+    add "$h" "$ip" "$p" "$proto"
+  done
 fi
 
 # Apache: apachectl -S output lists namevhost and aliases, with port context.
@@ -72,7 +76,33 @@ for c in apache2ctl apachectl httpd; do if command -v "$c" >/dev/null 2>&1; then
 if [[ -n $APACHE ]]; then
   while IFS='|' read -r h p proto; do add "$h" "" "$p" "$proto"; done < <(
     "$APACHE" -S 2>&1 | awk '
-      /port [0-9]+ namevhost / { line=$0; sub(/^.*port /,"",line); split(line,a,/[ \t]+/); port=a[1]; sub(/^.*namevhost /,"",line); sub(/[ \t]*\(.*/,"",line); host=trim(line); scheme=(port==443?"https":"http"); if(host!="") print host "|" port "|" scheme }
+      function has_ssl(location,    source_line, config, line_number, inside, enabled) {
+        if(location=="") return 0
+        if(match(location, /:[0-9]+$/)) {
+          source_line=substr(location, RSTART+1, RLENGTH-1)
+          location=substr(location, 1, RSTART-1)
+        } else source_line=1
+        while((getline config < location)>0) {
+          line_number++
+          if(line_number<source_line) continue
+          sub(/#.*/, "", config)
+          if(config ~ /^[ \t]*<VirtualHost([ \t]|>)/) inside=1
+          if(inside && tolower(config) ~ /^[ \t]*sslengine[ \t]+on([ \t]*;?[ \t]*)?$/) enabled=1
+          if(inside && config ~ /^[ \t]*<\/VirtualHost[ \t]*>/) break
+        }
+        close(location)
+        return enabled
+      }
+      /port [0-9]+ namevhost / {
+        line=$0
+        sub(/^.*port /,"",line); split(line,a,/[ \t]+/); port=a[1]
+        sub(/^.*namevhost /,"",line)
+        location=""
+        if(match(line, /\([^()]+:[0-9]+\)$/)) location=substr(line, RSTART+1, RLENGTH-2)
+        sub(/[ \t]*\(.*/,"",line); host=trim(line)
+        scheme=(port==443 || has_ssl(location)?"https":"http")
+        if(host!="") print host "|" port "|" scheme
+      }
       function trim(s){gsub(/^[ \t]+|[ \t]+$/, "", s); return s}
       /^[ \t]+alias / { line=$0; sub(/^[ \t]+alias[ \t]+/,"",line); split(line,a,/[ \t]+/); if(port!="" && a[1]!="") print a[1] "|" port "|" scheme }
     '

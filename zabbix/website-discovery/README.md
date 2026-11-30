@@ -39,6 +39,17 @@ Automatic discovery of Nginx and Apache virtual hosts for **Zabbix 8.0**, with H
 - `openssl`, GNU `date` and `timeout` for TLS checks.
 - External checks enabled and `ExternalScripts` pointing to the installed script directory.
 
+## Development checks
+
+The local harness uses Bash 4+, Python 3 and PyYAML. It runs with mocks, so it does not need a live web server, Zabbix server or third-party monitoring packages:
+
+```bash
+python3 -m pip install -r tests/requirements.txt
+bash tests/run.sh
+```
+
+This validates script behavior and template structure/references. Import the YAML into a staging Zabbix 8.0 instance to validate it against that server's actual importer.
+
 ## Installation on monitored host
 
 Run as root from the cloned repository:
@@ -116,7 +127,7 @@ The template uses a 20-second per-item timeout, 1-minute intervals for status/ti
 
 - The parser reads active configuration output, but it is intentionally lightweight and is not a complete Nginx/Apache configuration parser.
 - Nginx includes are expanded by `nginx -T`; unusual multiline directives, complex quoting, variables and uncommon listen syntax need additional testing.
-- Apache parsing depends on the human-readable `-S` output, which can vary between versions and distributions.
+- Apache parsing depends on the human-readable `-S` output, which can vary between versions and distributions. For non-443 HTTPS vhosts, scheme inference checks the source VirtualHost file reported by `apachectl -S` for `SSLEngine on`; SSL directives supplied through complex include/variable setups may not be detected.
 - Wildcard server names, regex server names, default-only virtual hosts and Unix-socket-only listeners are not reliable external check targets and are omitted.
 - A configured vhost is not proof that public DNS, firewall, routing or NAT makes it reachable.
 - HTTP checks request `/` and follow redirects. They do not validate application-specific content.
