@@ -34,14 +34,24 @@ add() {
 
 # Nginx: parse the active configuration; HestiaCP may use its own binary outside PATH.
 NGINX=""
-for c in hestia-nginx /usr/local/hestia/nginx/sbin/hestia-nginx nginx /usr/sbin/nginx; do
+NGINX_FLAGS=()
+for c in nginx /usr/sbin/nginx hestia-nginx /usr/local/hestia/nginx/sbin/hestia-nginx; do
   if command -v "$c" >/dev/null 2>&1; then
     NGINX=$(command -v "$c")
     break
   fi
 done
+if [[ -n $NGINX ]] && command -v pgrep >/dev/null 2>&1; then
+  nginx_pid=$(pgrep -xo nginx 2>/dev/null || true)
+  if [[ $nginx_pid =~ ^[0-9]+$ && -r /proc/$nginx_pid/cmdline ]]; then
+    nginx_cmdline=$(tr '\0' ' ' < "/proc/$nginx_pid/cmdline")
+    if [[ $nginx_cmdline =~ (^|[[:space:]])-c[[:space:]]+([^[:space:]]+) ]]; then
+      NGINX_FLAGS=(-c "${BASH_REMATCH[2]}")
+    fi
+  fi
+fi
 if [[ -n $NGINX ]]; then
-  mapfile -t nginx_rows < <("$NGINX" -T 2>/dev/null | awk '
+  mapfile -t nginx_rows < <("$NGINX" -T "${NGINX_FLAGS[@]}" 2>/dev/null | awk '
     function trim(s){gsub(/^[ \t]+|[ \t]+$/, "", s); return s}
     function emit( i,j,n,host,ep,ssl,ip,port,parts) {
       for(i=1;i<=nn;i++) for(j=1;j<=nl;j++) {
