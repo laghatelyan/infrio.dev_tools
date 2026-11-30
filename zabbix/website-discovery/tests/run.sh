@@ -15,6 +15,11 @@ pass() { printf 'ok - %s\n' "$1"; passed=$((passed + 1)); }
 for script in "$ROOT"/scripts/*.sh "$ROOT"/install.sh "$ROOT"/install-external-check.sh "$ROOT"/uninstall.sh; do
   if bash -n "$script"; then pass "Bash syntax: ${script##*/}"; else fail "Bash syntax: ${script##*/}"; fi
 done
+if grep -Fq '/usr/local/sbin/website-discovery.sh ""' "$ROOT/install.sh"; then
+  pass 'sudoers rule rejects discovery command arguments'
+else
+  fail 'sudoers rule rejects discovery command arguments'
+fi
 assert_eq() {
   local expected=$1 actual=$2 description=$3
   if [[ $actual == "$expected" ]]; then pass "$description"; else
@@ -48,6 +53,7 @@ MOCK
 cat > "$MOCK_BIN/curl" <<'MOCK'
 #!/usr/bin/env bash
 [[ ${MOCK_CURL_RC:-0} == 0 ]] || exit "$MOCK_CURL_RC"
+case " $* " in *" --proto-redir =http,https --max-redirs 5 "*) ;; *) exit 2 ;; esac
 case " $* " in
   *"%{http_code}"*) printf '%s' "${MOCK_CURL_STATUS:-200}" ;;
   *"%{time_total}"*) printf '%s' "${MOCK_CURL_TIME:-0.125000}" ;;

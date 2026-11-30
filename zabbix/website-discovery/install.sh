@@ -18,7 +18,7 @@ install -d -m 0755 /etc/zabbix/zabbix_agent2.d
 sudoers_tmp=$(mktemp)
 trap 'rm -f -- "$sudoers_tmp"' EXIT
 cat > "$sudoers_tmp" <<'SUDO'
-zabbix ALL=(root) NOPASSWD: /usr/local/sbin/website-discovery.sh
+zabbix ALL=(root) NOPASSWD: /usr/local/sbin/website-discovery.sh ""
 SUDO
 chmod 0440 "$sudoers_tmp"
 "$VISUDO" -cf "$sudoers_tmp" >/dev/null

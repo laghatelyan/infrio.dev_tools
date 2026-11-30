@@ -11,12 +11,12 @@ command -v curl >/dev/null 2>&1 || exit 2
 url="$scheme://$host:$port/"
 case "$mode" in
   status)
-    result=$(curl -k -L -sS -o /dev/null -w '%{http_code}' --connect-timeout 5 --max-time 15 "$url" 2>/dev/null) || result=0
+    result=$(curl -k -L --proto-redir =http,https --max-redirs 5 -sS -o /dev/null -w '%{http_code}' --connect-timeout 5 --max-time 15 "$url" 2>/dev/null) || result=0
     [[ $result =~ ^[1-5][0-9]{2}$ ]] || result=0
     printf '%s\n' "$result"
     ;;
   time)
-    result=$(curl -k -L -sS -o /dev/null -w '%{time_total}' --connect-timeout 5 --max-time 15 "$url" 2>/dev/null) || result=0
+    result=$(curl -k -L --proto-redir =http,https --max-redirs 5 -sS -o /dev/null -w '%{time_total}' --connect-timeout 5 --max-time 15 "$url" 2>/dev/null) || result=0
     awk -v x="$result" 'BEGIN { if (x ~ /^[0-9]+(\.[0-9]+)?$/) printf "%.6f\n", x; else print "0" }'
     ;;
   tls_days|tls_subject|tls_issuer)

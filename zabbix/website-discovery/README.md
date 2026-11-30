@@ -152,7 +152,11 @@ Remove `website-check.sh` from the ExternalScripts directory on each server/prox
 
 ## Security
 
-The agent-side script is run through a narrowly scoped sudoers entry. It does not accept user-supplied command arguments. External checks execute as the Zabbix server/proxy service user. Restrict write access to both script directories to administrators.
+The agent-side script is run through a narrowly scoped sudoers entry that permits no command-line arguments. External checks execute as the Zabbix server/proxy service user.
+
+HTTP/TLS checks connect from the Zabbix server/proxy to each discovered host and port. HTTP checks follow up to five redirects and use `curl -k` so certificate problems do not hide availability. Treat discovery data as trusted input: only link this template to hosts whose web-server configuration is trusted, and restrict server/proxy egress to approved destinations. Otherwise, a discovered name or redirect could be used to make the server/proxy access internal services. TLS expiry is checked separately and does not validate the certificate chain.
+
+Keep private credentials and key files out of the repository; the root `.gitignore` excludes common local credential and key file patterns.
 
 ## License
 
